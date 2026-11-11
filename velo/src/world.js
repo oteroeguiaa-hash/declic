@@ -2,7 +2,7 @@
 // Chaque parcours est une boucle (courbe fermée). Tout est rangé par rapport à cette courbe :
 // « s » = distance le long de la boucle, « lat » = décalage latéral (positif = à gauche).
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/BufferGeometryUtils.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 export function rngFrom(seed) {
   return function () {
@@ -241,8 +241,8 @@ function trees(scene, list, rng, kind = "round") {
   }
   scene.add(instanced(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }), trunkM));
   const c = new THREE.Color();
-  scene.add(instanced(crownGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), crownM,
-    () => c.setHSL(0.24 + rng() * 0.08, 0.45 + rng() * 0.2, 0.22 + rng() * 0.1).clone()));
+  scene.add(instanced(crownGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true, envMapIntensity: 0.4 }), crownM,
+    () => c.setHSL(0.22 + rng() * 0.08, 0.5 + rng() * 0.2, 0.12 + rng() * 0.07).clone()));
 }
 
 function lampPosts(scene, track, list, night) {

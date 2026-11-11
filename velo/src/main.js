@@ -1,11 +1,13 @@
 // Simulateur 3D du fat bike V20 Pro : boucle de jeu, physique simple, caméra, interface.
 import * as THREE from "three";
+import { Sky } from "three/addons/objects/Sky.js";
 import { buildWorld, MAPS, rngFrom } from "./world.js";
 import { makeV20 } from "./bike.js";
 import { makeAgent, animateAgent, SPEED, makeLabel } from "./agents.js";
 import { Sound } from "./audio.js";
 
-const SPEEDS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 100, 200];
+const SPEEDS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 100, 200, 300, 400, 500];
+const HYPER = 300; // à partir de là : écran totalement dégagé
 const COMP = { aucun: "Personne", pieton: "Piéton", joggeur: "Joggeur", cycliste: "Cycliste", voiture: "Voiture" };
 const ICON = { pieton: "🚶", joggeur: "🏃", cycliste: "🚴", voiture: "🚗" };
 const $ = (id) => document.getElementById(id);
@@ -23,6 +25,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.62;
 document.body.prepend(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.04, 2500);
 camera.rotation.order = "YXZ";
@@ -32,7 +35,8 @@ addEventListener("resize", () => {
 });
 
 const sound = new Sound();
-let scene, world, bike, agents = [], comp = null, sky, sun, hemi, builtMap = null, phoneMap = null;
+let scene, world, bike, agents = [], comp = null, sky, daySky, sun, hemi, builtMap = null, phoneMap = null, envDay = null;
+const SUN_DIR = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 32), THREE.MathUtils.degToRad(215));
 
 const st = {
   x: 0, z: 0, y: 0, heading: 0, v: 0, steer: 0, lean: 0, s: 0, lat: 0, hint: -1,
@@ -65,11 +69,25 @@ function buildScene() {
   world = buildWorld(scene, settings.map);
   builtMap = settings.map;
   sky = makeSky(); scene.add(sky);
-  hemi = new THREE.HemisphereLight(0xd6e8ff, 0x55633a, 1.1); scene.add(hemi);
-  sun = new THREE.DirectionalLight(0xfff0dc, 2.6);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 260 });
-  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+  // ciel physique (diffusion de l'atmosphère) + éclairage d'ambiance tiré de ce ciel
+  daySky = new Sky(); daySky.scale.setScalar(2000); daySky.frustumCulled = false;
+  const u = daySky.material.uniforms;
+  u.turbidity.value = 2.4; u.rayleigh.value = 2.4; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.82;
+  u.sunPosition.value.copy(SUN_DIR);
+  scene.add(daySky);
+  if (!envDay) {
+    const pm = new THREE.PMREMGenerator(renderer);
+    const sc = new THREE.Scene(); const sk = new Sky(); sk.scale.setScalar(1000);
+    Object.keys(u).forEach((k) => sk.material.uniforms[k].value = u[k].value.clone ? u[k].value.clone() : u[k].value);
+    sc.add(sk);
+    envDay = pm.fromScene(sc, 0.02).texture; pm.dispose();
+  }
+  hemi = new THREE.HemisphereLight(0xd6e8ff, 0x4a5a32, 0.35); scene.add(hemi);
+  sun = new THREE.DirectionalLight(0xffe2bd, 4.2);
+  const big = !isTouch;
+  sun.castShadow = true; sun.shadow.mapSize.set(big ? 4096 : 2048, big ? 4096 : 2048);
+  Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 320 });
+  sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.035; sun.shadow.radius = 3;
   scene.add(sun, sun.target);
 
   bike = makeV20();
@@ -161,14 +179,18 @@ function drawPhone(g) {
 // ---------- jour / nuit ----------
 function applyNight() {
   const n = !!settings.night;
-  const horizon = n ? 0x0a1120 : 0xcfdfec;
-  scene.fog = new THREE.Fog(horizon, n ? 25 : 140, n ? 300 : 1100);
+  const horizon = n ? 0x0a1120 : 0xa9c0d8;
+  scene.fog = n ? new THREE.Fog(horizon, 25, 300) : new THREE.FogExp2(horizon, 0.0008);
+  sky.visible = n; daySky.visible = !n;
+  scene.environment = n ? null : envDay;
+  scene.environmentIntensity = 0.5;
+  renderer.toneMappingExposure = n ? 1.0 : 0.62;
   sky.material.uniforms.top.value.set(n ? 0x01030a : 0x3d7fd6);
   sky.material.uniforms.bot.value.set(horizon);
-  hemi.intensity = n ? 0.16 : 1.1;
+  hemi.intensity = n ? 0.16 : 0.3;
   hemi.color.set(n ? 0x6f86c9 : 0xd6e8ff);
-  sun.intensity = n ? 0.18 : 2.6;
-  sun.color.set(n ? 0x9db4ff : 0xfff0dc);
+  sun.intensity = n ? 0.18 : 3.6;
+  sun.color.set(n ? 0x9db4ff : 0xffe2bd);
   world.night.forEach((f) => f(n));
   for (const a of [...agents, comp]) if (a && a.head) { a.head.emissiveIntensity = n ? 4 : 0.3; a.tail.emissiveIntensity = n ? 2 : 0.6; }
   $("b-night").textContent = n ? "☀️" : "🌙";
@@ -199,6 +221,7 @@ addEventListener("keydown", (e) => {
     case "Equal": case "NumpadAdd": case "BracketRight": stepComp(1); break;
     case "Minus": case "NumpadSubtract": case "BracketLeft": stepComp(-1); break;
     case "Escape": case "KeyP": openMenu(); break;
+    case "KeyH": document.body.classList.toggle("nohud"); break;
   }
 });
 addEventListener("keyup", (e) => keys.delete(e.code));
@@ -257,7 +280,7 @@ function renderCompOpts() { opts("o-cspeed", SPEEDS, settings.compSpeed, (v) => 
 function renderMenu() {
   opts("o-map", null, settings.map, (v) => { settings.map = v; save(); });
   opts("o-night", null, settings.night, (v) => { settings.night = +v; save(); });
-  opts("o-max", SPEEDS, settings.max, (v) => { settings.max = +v; save(); renderModes(); }, (v) => (v >= 100 ? `🚀 ${v}` : `${v}`), (v) => v > 25);
+  opts("o-max", SPEEDS, settings.max, (v) => { settings.max = +v; save(); renderModes(); }, (v) => (v >= HYPER ? `⚡ ${v}` : v >= 100 ? `🚀 ${v}` : `${v}`), (v) => v > 25);
   opts("o-comp", null, settings.comp, (v) => { settings.comp = v; save(); });
   renderCompOpts();
   $("go").textContent = scene ? "Reprendre" : "Rouler !";
@@ -265,13 +288,13 @@ function renderMenu() {
 function renderModes() {
   const el = $("modes");
   if (!el.children.length) for (const v of SPEEDS) {
-    const b = document.createElement("button"); b.textContent = v; b.dataset.v = v; if (v > 25) b.classList.add("fast"); if (v >= 100) b.classList.add("rocket");
+    const b = document.createElement("button"); b.textContent = v; b.dataset.v = v; if (v > 25) b.classList.add("fast"); if (v >= 100) b.classList.add("rocket"); if (v >= HYPER) b.classList.add("hyperb");
     b.onclick = () => setMax(v); el.appendChild(b);
   }
   for (const b of el.children) b.classList.toggle("on", +b.dataset.v === settings.max);
 }
 function openMenu() {
-  playing = false; keys.clear(); document.body.classList.remove("playing");
+  playing = false; keys.clear(); document.body.classList.remove("playing", "hyper");
   $("menu").hidden = false; $("menu").classList.add("over");
   $("hud").hidden = true;
   document.querySelectorAll(".touch").forEach((b) => (b.hidden = true));
@@ -315,7 +338,7 @@ function start() {
 $("go").onclick = start;
 
 let toastT = 0;
-function toast(msg, sec = 2.2) { const t = $("toast"); t.textContent = msg; t.hidden = false; t.style.opacity = 1; toastT = sec; }
+function toast() {} // plus de messages à l'écran : il reste le son et la secousse
 
 // ---------- simulation ----------
 const tmp = {};
@@ -348,14 +371,14 @@ function step(dt) {
   acc -= world.drag(st.lat) * (st.v > 0.1 ? 1 : 0);
   if (brake) acc -= 6.5;
   st.v = clamp(st.v + acc * dt, 0, cap);
-  if (st.assisting && st.v > 0.3) st.battery = Math.max(0, st.battery - (settings.eco ? 0.0016 : 0.0027) * st.v * dt * Math.min(6, 1 + Math.max(0, st.v - 7) / 3));
+  if (st.assisting && st.v > 0.3 && settings.max < 100) st.battery = Math.max(0, st.battery - (settings.eco ? 0.0016 : 0.0027) * st.v * dt * Math.min(6, 1 + Math.max(0, st.v - 7) / 3));
   st.odo += st.v * dt;
   if (settings.lamp) st.lampHours = Math.max(0, st.lampHours - (dt / 3600) * (settings.lamp === 2 ? 4 : 1));
 
   // direction (plus on va vite, plus le virage est large)
   const sIn = (left ? 1 : 0) - (right ? 1 : 0);
   st.steer += (sIn - st.steer) * Math.min(1, dt * (sIn ? 3.5 : 6));
-  const R = 2.8 + Math.min(st.v, 14) ** 2 * 0.11 + Math.max(0, st.v - 14) * 0.9;
+  const R = Math.min(70, 2.8 + Math.min(st.v, 14) ** 2 * 0.11 + Math.max(0, st.v - 14) * 0.9);
   const yaw = st.v > 0.05 ? (st.steer * st.v) / R : 0;
   st.heading += yaw * dt;
   st.lean += (clamp(Math.atan((st.v * yaw) / 9.81), -0.6, 0.6) - st.lean) * Math.min(1, dt * 5);
@@ -456,10 +479,10 @@ function placeCamera(dt) {
     const side = Math.sin(st.lean) * 1.3;
     camera.position.set(st.x - fx * 0.25 + lx * side, st.y + 1.42 * Math.cos(st.lean) + shake, st.z - fz * 0.25 + lz * side);
     camera.rotation.set(-0.13 + shake, h + Math.PI, st.lean * 0.55);
-    camera.fov = 70 + Math.min(st.v * 1.1, 16) + Math.min(14, Math.max(0, st.v - 14) * 0.35);
+    camera.fov = 70 + Math.min(st.v * 1.1, 16) + Math.min(22, Math.max(0, st.v - 14) * 0.3);
     camPos.copy(camera.position);
   } else {
-    const far = Math.min(1, st.v / 30);
+    const far = Math.min(1.6, st.v / 30);
     const want = settings.cam === 1
       ? new THREE.Vector3(st.x - fx * (4.6 + far * 3), st.y + 2.1 + far, st.z - fz * (4.6 + far * 3))
       : new THREE.Vector3(st.x + lx * 7.5 - fx * 1.5, st.y + 2.2, st.z + lz * 7.5 - fz * 1.5);
@@ -477,29 +500,33 @@ function placeCamera(dt) {
     camera.lookAt(st.x, st.y + 0.6, st.z); camera.fov = 45;
   }
   camera.updateProjectionMatrix();
-  sky.position.copy(camera.position);
-  sun.position.set(st.x + 45, 80, st.z + 25);
+  sky.position.copy(camera.position); daySky.position.copy(camera.position);
+  sun.position.set(st.x + SUN_DIR.x * 150, SUN_DIR.y * 150, st.z + SUN_DIR.z * 150);
   sun.target.position.set(st.x, 0, st.z);
 }
 
 // ---------- interface ----------
 let hudT = 0;
 function hud() {
+  const hyper = settings.max >= HYPER;
+  document.body.classList.toggle("hyper", hyper);
+  if (hyper) { if (comp) comp.label.visible = false; return; }
   const kmh = st.v * 3.6;
   $("kmh").innerHTML = `${Math.round(kmh)}<small>km/h</small>`;
   const bar = $("bar").firstElementChild;
   bar.style.width = `${Math.min(100, (kmh / Math.max(50, settings.max)) * 100)}%`;
   bar.style.background = kmh > 25.5 ? "var(--bad)" : "var(--acc)";
   const lampTxt = settings.lamp ? ` · 💡 ${settings.lamp === 2 ? "boost" : "éco"} ${fmtH(st.lampHours / (settings.lamp === 2 ? 4 : 1))}` : "";
-  $("sub").textContent = `${settings.eco ? "ÉCO" : "SPORT"} · max ${settings.max} km/h${st.throttle ? " · accélérateur 6 km/h" : ""}${lampTxt}`;
+  $("sub").textContent = `${settings.eco ? "ÉCO" : "SPORT"} · max ${settings.max} · 🔋 ${Math.round(st.battery)} %${st.throttle ? " · 6 km/h" : ""}`;
   $("where").textContent = `${MAPS[settings.map].name} · ${world.zone(st.lat)}`;
   $("bat").textContent = `🔋 ${Math.round(st.battery)} % · ${(st.odo / 1000).toFixed(2)} km`;
   if (comp) {
+    comp.label.visible = true;
     const gap = Math.round(world.track.delta(st.s, comp.s));
     const g = gap === 0 ? "pile à côté de toi" : gap > 0 ? `${gap} m devant toi` : `${-gap} m derrière toi`;
-    $("comp").textContent = `${ICON[settings.comp]} ${COMP[settings.comp]} ${settings.compSpeed} km/h · ${g} · toi ${Math.round(kmh)} km/h  ↺`;
+    $("comp").textContent = `${ICON[settings.comp]} ${settings.compSpeed} km/h · ${g}  ↺`;
   }
-  const w = $("warn");
+  const w = $("warn"); w.hidden = true; return;
   if (settings.max > 25) {
     w.hidden = false; w.classList.toggle("ok", !world.public);
     w.textContent = settings.max >= 100 ? `🚀 Mode fusée ${settings.max} km/h : aucun vélo ne fait ça en vrai, c'est pour le fun.` : world.public

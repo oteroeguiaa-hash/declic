@@ -87,6 +87,19 @@
   }
   #modes button.rocket { color: #ffd36b; }
   #modes button.rocket.on { background: linear-gradient(90deg, #e5534b, #a73cff); color: #fff; }
+  /* écran dégagé : plus de bulles d'info */
+  #where, #bat, #warn, #toast, #hint { display: none !important; }
+  #speedo { min-width: 150px; padding: 4px 12px 7px; opacity: .92; }
+  #kmh { font-size: 38px; }
+  #comp { font-size: 12.5px; padding: 4px 9px; opacity: .9; }
+  #modes button.hyperb { color: #7fe8ff; }
+  #modes button.hyperb.on { background: linear-gradient(90deg, #00b4ff, #a73cff); color: #fff; }
+  /* mode 300-500 km/h (ou touche H) : tout disparaît sauf un petit bouton menu */
+  body.hyper #modes, body.hyper #speedo, body.hyper #comp, body.hyper .btns button:not(#b-menu),
+  body.nohud #modes, body.nohud #speedo, body.nohud #comp, body.nohud .btns button:not(#b-menu) { display: none !important; }
+  body.hyper #b-menu, body.nohud #b-menu { opacity: .3; background: transparent; border-color: transparent; }
+  body.hyper .touch, body.nohud .touch { opacity: .22; }
+  body.hyper .touch.held { opacity: .5; }
   #rotate { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; background: var(--bg); }
   @media (orientation: portrait) { body.is-touch.playing:not(.portrait-ok) #rotate { display: flex; } }
   #rotate .phone { width: 58px; height: 98px; border: 3px solid var(--fg); border-radius: 14px; animation: turn 2.4s ease-in-out infinite; }
@@ -107,7 +120,7 @@
   }
 </style>
 <script type="importmap">
-{ "imports": { "three": "../jeu/vendor/three.module.min.js", "three/addons/": "../jeu/vendor/addons/" } }
+{ "imports": { "three": "../jeu/vendor/three.module.min.js", "three/addons/objects/Sky.js": "../jeu/vendor/addons/Sky.js", "three/addons/utils/BufferGeometryUtils.js": "../jeu/vendor/addons/BufferGeometryUtils.js" } }
 </script>
 </head>
 <body>
@@ -138,7 +151,7 @@
 
     <h3>Vitesse max du vélo</h3>
     <div class="opts" id="o-max"></div>
-    <p class="note">5 à 25 km/h : réglages normaux, comme ton V20 Pro en version européenne. <b style="color:#ffb4a8">30 à 50 km/h : mode débridé, juste pour le jeu.</b> <b style="color:#ffd36b">100 et 200 km/h : mode fusée, totalement imaginaire.</b> En vrai, sur la voie publique, le vélo deviendrait un cyclomoteur (16 ans, plaque, assurance).</p>
+    <p class="note">5 à 25 km/h : réglages normaux, comme ton V20 Pro en version européenne. <b style="color:#ffb4a8">30 à 50 km/h : mode débridé, juste pour le jeu.</b> <b style="color:#ffd36b">100 et 200 km/h : mode fusée, totalement imaginaire.</b> <b style="color:#7fe8ff">300, 400, 500 km/h : mode éclair, l'écran se vide complètement (le menu reste en petit dans le coin).</b> En vrai, sur la voie publique, le vélo deviendrait un cyclomoteur (16 ans, plaque, assurance).</p>
 
     <h3>À côté de toi pour comparer</h3>
     <div class="opts" id="o-comp">
@@ -167,7 +180,7 @@
         <span><kbd>C</kbd></span><span>Caméra : sur le vélo / derrière / de côté</span>
         <span><kbd>R</kbd></span><span>Remettre le compagnon à côté de toi</span>
         <span><kbd>V</kbd> · <kbd>+</kbd> <kbd>−</kbd></span><span>Changer de compagnon · changer sa vitesse</span>
-        <span><kbd>N</kbd> · <kbd>M</kbd> · <kbd>Échap</kbd></span><span>Jour/nuit · son · menu</span>
+        <span><kbd>N</kbd> · <kbd>M</kbd> · <kbd>H</kbd> · <kbd>Échap</kbd></span><span>Jour/nuit · son · cacher l'affichage · menu</span>
       </div>
       <p class="note">Sur téléphone : boutons à l'écran (◀ ▶ pour tourner, PÉDALE, FREIN, 6 km/h).</p>
     </details>
