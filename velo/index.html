@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<script>if (!location.pathname.endsWith("/") && !location.pathname.endsWith(".html")) location.replace(location.pathname + "/" + location.search);</script>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fat Bike V20</title>
+<meta name="description" content="Simulateur 3D de fat bike électrique : roule en rue à Bruxelles, sur piste ou sur un RAVeL, et compare ta vitesse avec un piéton, un cycliste ou une voiture.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0d1117">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="../icons/favicon-32.png">
+<style>
+  :root { --bg: #0d1117; --card: #161b22d0; --fg: #f0f3f6; --mute: #9aa4af; --acc: #ff7a1a; --ok: #2ea043; --bad: #e5534b; --line: #ffffff22; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg); font: 15px/1.45 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  canvas { display: block; touch-action: none; }
+  [hidden] { display: none !important; }
+  button { cursor: pointer; font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 12px; background: var(--acc); color: #fff; }
+
+  #menu { position: fixed; inset: 0; overflow: auto; padding: 22px 16px 40px; background: radial-gradient(120% 90% at 50% 0%, #3a2414 0%, #0d1117 70%); z-index: 30; }
+  #menu.over { background: #0d1117e8; }
+  .box { max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 30px; margin: 4px 0 2px; letter-spacing: -.5px; }
+  .sub { color: var(--mute); margin: 0 0 14px; }
+  h3 { margin: 18px 0 8px; font-size: 15px; }
+  .opts { display: flex; flex-wrap: wrap; gap: 6px; }
+  .opts button { padding: 9px 12px; font-size: 14px; background: #ffffff10; border: 1px solid var(--line); color: var(--fg); }
+  .opts button.on { background: var(--acc); border-color: var(--acc); }
+  .opts button.fast { color: #ffb4a8; }
+  .opts button.fast.on { background: var(--bad); border-color: var(--bad); color: #fff; }
+  .note { font-size: 13px; color: var(--mute); margin: 6px 0 0; }
+  .go { width: 100%; margin-top: 22px; font-size: 18px; padding: 15px; }
+  details { margin-top: 16px; background: #ffffff0a; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+  summary { cursor: pointer; font-weight: 600; }
+  kbd { background: #ffffff18; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; font: 12px ui-monospace, monospace; }
+  .grid2 { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 14px; margin-top: 8px; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  .top { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); display: flex; gap: 6px; align-items: flex-start; }
+  .chip { background: var(--card); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; }
+  .info { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .btns { margin-left: auto; display: flex; gap: 5px; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; }
+  .btns button { padding: 7px 10px; font-size: 15px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); min-width: 38px; }
+  .btns button.on { background: var(--acc); }
+  #modes { position: absolute; left: 50%; transform: translateX(-50%); top: max(8px, env(safe-area-inset-top)); display: flex; gap: 3px; pointer-events: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; backdrop-filter: blur(8px); }
+  #modes button { padding: 5px 7px; font-size: 13px; border-radius: 8px; background: transparent; min-width: 30px; }
+  #modes button.on { background: var(--acc); }
+  #modes button.fast { color: #ffb4a8; }
+  #modes button.fast.on { background: var(--bad); color: #fff; }
+  #speedo { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); text-align: center; min-width: 190px; padding: 6px 16px 10px; }
+  #kmh { font: 800 46px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  #kmh small { font-size: 15px; font-weight: 600; color: var(--mute); margin-left: 4px; }
+  #bar { height: 6px; border-radius: 3px; background: #ffffff1c; margin-top: 6px; overflow: hidden; }
+  #bar i { display: block; height: 100%; width: 0; background: var(--acc); border-radius: 3px; }
+  #sub { font-size: 12px; color: var(--mute); margin-top: 5px; white-space: nowrap; }
+  #comp { position: absolute; left: 50%; transform: translateX(-50%); top: 58px; pointer-events: auto; cursor: pointer; white-space: nowrap; font-size: 14px; border-color: #ff8a3d88; }
+  #warn { position: absolute; left: 50%; transform: translateX(-50%); top: 98px; font-size: 12.5px; background: #8b1d1dcc; max-width: 92vw; text-align: center; }
+  #warn.ok { background: #1f6f3acc; }
+  #toast { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); font-size: 17px; font-weight: 700; max-width: 90vw; text-align: center; transition: opacity .3s; }
+  #hint { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); font-size: 12.5px; text-align: center; opacity: .9; max-width: 92vw; }
+
+  .touch { display: none; }
+  body.is-touch .touch { display: block; position: fixed; z-index: 12; width: 76px; height: 76px; border-radius: 50%; background: #161b22b0; border: 2px solid #ffffff40; color: #fff; font-size: 26px; padding: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+  body.is-touch .touch.held { background: var(--acc); }
+  #t-left { left: max(16px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); }
+  #t-right { left: calc(max(16px, env(safe-area-inset-left)) + 88px); bottom: max(20px, env(safe-area-inset-bottom)); }
+  #t-pedal { right: max(16px, env(safe-area-inset-right)); bottom: calc(max(20px, env(safe-area-inset-bottom)) + 30px); width: 92px !important; height: 92px !important; font-size: 15px !important; }
+  #t-brake { right: calc(max(16px, env(safe-area-inset-right)) + 104px); bottom: max(20px, env(safe-area-inset-bottom)); font-size: 15px !important; }
+  #t-throttle { right: calc(max(16px, env(safe-area-inset-right)) + 104px); bottom: calc(max(20px, env(safe-area-inset-bottom)) + 88px); width: 60px !important; height: 60px !important; font-size: 13px !important; }
+  body.is-touch #hint { display: none; }
+  body.is-touch #speedo { bottom: max(8px, env(safe-area-inset-bottom)); min-width: 150px; padding: 4px 12px 8px; }
+  body.is-touch #kmh { font-size: 36px; }
+  @media (max-width: 760px) {
+    #modes { top: auto; bottom: calc(max(8px, env(safe-area-inset-bottom)) + 92px); }
+    body:not(.is-touch) #modes { bottom: 120px; }
+    #comp { top: 52px; font-size: 12.5px; }
+    #warn { top: 88px; }
+    .info .chip { font-size: 12px; }
+  }
+  @media (max-height: 460px) {
+    #modes { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); left: auto; right: auto; transform: none; left: 50%; transform: translateX(-50%) scale(.9); }
+    body.is-touch #speedo { bottom: auto; top: max(6px, env(safe-area-inset-top)); }
+    body.is-touch #comp { top: 76px; }
+    body.is-touch #warn { top: 112px; }
+  }
+  @media (orientation: portrait) {
+    body.is-touch .info #bat { display: none; }
+    body.is-touch #speedo { top: 96px; bottom: auto; min-width: 140px; }
+    body.is-touch #kmh { font-size: 32px; }
+    body.is-touch #comp { top: 178px; font-size: 12px; max-width: 94vw; overflow: hidden; text-overflow: ellipsis; }
+    body.is-touch #warn { top: 214px; font-size: 12px; }
+    body.is-touch #modes { top: auto; bottom: calc(max(20px, env(safe-area-inset-bottom)) + 160px); transform: translateX(-50%); }
+    body.is-touch #toast { top: 46%; font-size: 15px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "../jeu/vendor/three.module.min.js", "three/addons/": "../jeu/vendor/addons/" } }
+</script>
+</head>
+<body>
+
+<div id="menu">
+  <div class="box">
+    <h1>🚲 Fat Bike V20 Pro</h1>
+    <p class="sub">Simulateur 3D. Le vélo est reconstruit pièce par pièce : roues 20 × 4", moteur 250 W dans la roue arrière, assistance coupée à 25 km/h et accélérateur limité à 6 km/h. Choisis où rouler, puis avec qui te comparer.</p>
+
+    <h3>Parcours</h3>
+    <div class="opts" id="o-map">
+      <button data-v="rue">🏙️ Rue à Bruxelles (zone 30)</button>
+      <button data-v="piste">🏁 Piste fermée</button>
+      <button data-v="ravel">🌳 RAVeL le long du canal</button>
+    </div>
+
+    <h3>Moment</h3>
+    <div class="opts" id="o-night">
+      <button data-v="0">☀️ Jour</button>
+      <button data-v="1">🌙 Nuit (avec ta lampe)</button>
+    </div>
+
+    <h3>Vitesse max du vélo</h3>
+    <div class="opts" id="o-max"></div>
+    <p class="note">5 à 25 km/h : réglages normaux, comme ton V20 Pro en version européenne. <b style="color:#ffb4a8">30 à 50 km/h : mode débridé, juste pour le jeu.</b> En vrai, sur la voie publique, le vélo deviendrait un cyclomoteur (16 ans, plaque, assurance).</p>
+
+    <h3>À côté de toi pour comparer</h3>
+    <div class="opts" id="o-comp">
+      <button data-v="aucun">Personne</button>
+      <button data-v="pieton">🚶 Piéton</button>
+      <button data-v="joggeur">🏃 Joggeur</button>
+      <button data-v="cycliste">🚴 Cycliste</button>
+      <button data-v="voiture">🚗 Voiture</button>
+    </div>
+    <div class="opts" id="o-cspeed" style="margin-top:8px"></div>
+    <p class="note">Il roule toujours à la vitesse choisie. Appuie sur <kbd>R</kbd> (ou touche son étiquette) pour le remettre à côté de toi et refaire un départ.</p>
+
+    <button class="go" id="go">Rouler !</button>
+
+    <details>
+      <summary>Commandes</summary>
+      <div class="grid2">
+        <span><kbd>Z</kbd>/<kbd>W</kbd> ou <kbd>↑</kbd></span><span>Pédaler (l'assistance pousse jusqu'à la vitesse max)</span>
+        <span><kbd>S</kbd> ou <kbd>↓</kbd> / <kbd>Espace</kbd></span><span>Freiner</span>
+        <span><kbd>Q</kbd>/<kbd>A</kbd> <kbd>D</kbd> ou <kbd>←</kbd> <kbd>→</kbd></span><span>Tourner</span>
+        <span><kbd>Maj</kbd></span><span>Accélérateur au pouce, 6 km/h max sans pédaler</span>
+        <span><kbd>1</kbd> … <kbd>0</kbd></span><span>Vitesse max : 5, 10, 15 … 50 km/h</span>
+        <span><kbd>E</kbd></span><span>Assistance ÉCO / SPORT</span>
+        <span><kbd>L</kbd></span><span>Lampe : éteinte / éco (20 h) / boost (5 h)</span>
+        <span><kbd>B</kbd></span><span>Sonnette (les piétons s'écartent)</span>
+        <span><kbd>C</kbd></span><span>Caméra : sur le vélo / derrière / de côté</span>
+        <span><kbd>R</kbd></span><span>Remettre le compagnon à côté de toi</span>
+        <span><kbd>V</kbd> · <kbd>+</kbd> <kbd>−</kbd></span><span>Changer de compagnon · changer sa vitesse</span>
+        <span><kbd>N</kbd> · <kbd>M</kbd> · <kbd>Échap</kbd></span><span>Jour/nuit · son · menu</span>
+      </div>
+      <p class="note">Sur téléphone : boutons à l'écran (◀ ▶ pour tourner, PÉDALE, FREIN, 6 km/h).</p>
+    </details>
+  </div>
+</div>
+
+<div id="hud" hidden>
+  <div class="top">
+    <div class="info">
+      <div class="chip" id="where"></div>
+      <div class="chip" id="bat"></div>
+    </div>
+    <div class="btns">
+      <button id="b-cam" title="Caméra (C)">🎥</button>
+      <button id="b-lamp" title="Lampe (L)">💡</button>
+      <button id="b-bell" title="Sonnette (B)">🔔</button>
+      <button id="b-night" title="Jour/nuit (N)">🌙</button>
+      <button id="b-menu" title="Menu (Échap)">☰</button>
+    </div>
+  </div>
+  <div id="modes"></div>
+  <div class="chip" id="comp" hidden></div>
+  <div class="chip" id="warn" hidden></div>
+  <div class="chip" id="toast" hidden></div>
+  <div class="chip" id="hint">Z/↑ pédaler · S/↓ freiner · Q/D tourner · Maj accélérateur 6 km/h · 1…0 vitesse max · C caméra</div>
+  <div class="chip" id="speedo">
+    <div id="kmh">0<small>km/h</small></div>
+    <div id="bar"><i></i></div>
+    <div id="sub"></div>
+  </div>
+</div>
+
+<button class="touch" id="t-left" hidden>◀</button>
+<button class="touch" id="t-right" hidden>▶</button>
+<button class="touch" id="t-pedal" hidden>PÉDALE</button>
+<button class="touch" id="t-brake" hidden>FREIN</button>
+<button class="touch" id="t-throttle" hidden>6 km/h</button>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
