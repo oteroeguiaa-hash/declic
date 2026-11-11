@@ -5,7 +5,7 @@ import { makeV20 } from "./bike.js";
 import { makeAgent, animateAgent, SPEED, makeLabel } from "./agents.js";
 import { Sound } from "./audio.js";
 
-const SPEEDS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
+const SPEEDS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 100, 200];
 const COMP = { aucun: "Personne", pieton: "Piéton", joggeur: "Joggeur", cycliste: "Cycliste", voiture: "Voiture" };
 const ICON = { pieton: "🚶", joggeur: "🏃", cycliste: "🚴", voiture: "🚗" };
 const $ = (id) => document.getElementById(id);
@@ -185,6 +185,8 @@ addEventListener("keydown", (e) => {
   keys.add(e.code);
   const d = /^Digit(\d)$/.exec(e.code) || /^Numpad(\d)$/.exec(e.code);
   if (d) { const i = d[1] === "0" ? 9 : +d[1] - 1; setMax(SPEEDS[i]); return; }
+  if (e.code === "PageUp" || e.code === "KeyU") { setMax(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(settings.max) + 1)]); return; }
+  if (e.code === "PageDown" || e.code === "KeyJ") { setMax(SPEEDS[Math.max(0, SPEEDS.indexOf(settings.max) - 1)]); return; }
   switch (e.code) {
     case "KeyE": settings.eco = !settings.eco; save(); toast(settings.eco ? "Assistance ÉCO" : "Assistance SPORT"); break;
     case "KeyL": cycleLamp(); break;
@@ -216,7 +218,7 @@ if (isTouch) document.body.classList.add("is-touch");
 
 function setMax(k) {
   settings.max = k; save(); renderModes();
-  toast(k > 25 ? `⚠️ ${k} km/h : mode débridé (jeu seulement)` : `Vitesse max : ${k} km/h`);
+  toast(k >= 100 ? `🚀 ${k} km/h : mode fusée, totalement imaginaire !` : k > 25 ? `⚠️ ${k} km/h : mode débridé (jeu seulement)` : `Vitesse max : ${k} km/h`);
 }
 function stepComp(d) {
   const i = clamp(SPEEDS.indexOf(settings.compSpeed) + d, 0, SPEEDS.length - 1);
@@ -255,7 +257,7 @@ function renderCompOpts() { opts("o-cspeed", SPEEDS, settings.compSpeed, (v) => 
 function renderMenu() {
   opts("o-map", null, settings.map, (v) => { settings.map = v; save(); });
   opts("o-night", null, settings.night, (v) => { settings.night = +v; save(); });
-  opts("o-max", SPEEDS, settings.max, (v) => { settings.max = +v; save(); renderModes(); }, (v) => `${v}`, (v) => v > 25);
+  opts("o-max", SPEEDS, settings.max, (v) => { settings.max = +v; save(); renderModes(); }, (v) => (v >= 100 ? `🚀 ${v}` : `${v}`), (v) => v > 25);
   opts("o-comp", null, settings.comp, (v) => { settings.comp = v; save(); });
   renderCompOpts();
   $("go").textContent = scene ? "Reprendre" : "Rouler !";
@@ -263,18 +265,35 @@ function renderMenu() {
 function renderModes() {
   const el = $("modes");
   if (!el.children.length) for (const v of SPEEDS) {
-    const b = document.createElement("button"); b.textContent = v; b.dataset.v = v; if (v > 25) b.classList.add("fast");
+    const b = document.createElement("button"); b.textContent = v; b.dataset.v = v; if (v > 25) b.classList.add("fast"); if (v >= 100) b.classList.add("rocket");
     b.onclick = () => setMax(v); el.appendChild(b);
   }
   for (const b of el.children) b.classList.toggle("on", +b.dataset.v === settings.max);
 }
 function openMenu() {
-  playing = false; keys.clear();
+  playing = false; keys.clear(); document.body.classList.remove("playing");
   $("menu").hidden = false; $("menu").classList.add("over");
   $("hud").hidden = true;
   document.querySelectorAll(".touch").forEach((b) => (b.hidden = true));
   renderMenu();
 }
+async function goLandscape() {
+  try {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+  } catch {}
+  try { await screen.orientation.lock("landscape"); } catch {}
+}
+$("rot-go").onclick = () => goLandscape();
+$("rot-skip").onclick = () => { settings.portrait = true; save(); document.body.classList.add("portrait-ok"); };
+if (settings.portrait) document.body.classList.add("portrait-ok");
+$("o-orient").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  settings.portrait = b.dataset.v === "v"; save();
+  document.body.classList.toggle("portrait-ok", settings.portrait);
+  for (const c of $("o-orient").children) c.classList.toggle("on", c === b);
+};
+for (const c of $("o-orient").children) c.classList.toggle("on", (c.dataset.v === "v") === !!settings.portrait);
+
 function start() {
   sound.start(); sound.mute(settings.muted);
   const needBuild = !scene || builtMap !== settings.map;
@@ -288,6 +307,8 @@ function start() {
   document.querySelectorAll(".touch").forEach((b) => (b.hidden = false));
   renderModes();
   playing = true;
+  document.body.classList.add("playing");
+  if (isTouch && !settings.portrait) goLandscape();
   clock.getDelta();
   if (needBuild) setTimeout(() => toast(`${MAPS[settings.map].name} · pédale pour avancer !`), 300);
 }
@@ -315,7 +336,7 @@ function step(dt) {
   st.assisting = false;
   if (st.pedaling && power) {
     st.assisting = true; cap = Math.max(target, st.v);
-    if (st.v < target - 0.02) acc += (settings.eco ? 1.35 : 2.3) * (1 - 0.45 * (st.v / target) ** 3) * (settings.max > 25 ? 1.25 : 1);
+    if (st.v < target - 0.02) acc += (settings.eco ? 1.35 : 2.3) * (1 - 0.45 * (st.v / target) ** 3) * (settings.max > 25 ? 1.25 + Math.max(0, settings.max - 50) / 30 : 1);
   } else if (st.pedaling) { // batterie vide : seulement les jambes
     if (st.v < 4.4) acc += 0.6;
   } else if (st.throttle && power) { // accélérateur : aide au démarrage limitée à 6 km/h
@@ -327,14 +348,14 @@ function step(dt) {
   acc -= world.drag(st.lat) * (st.v > 0.1 ? 1 : 0);
   if (brake) acc -= 6.5;
   st.v = clamp(st.v + acc * dt, 0, cap);
-  if (st.assisting && st.v > 0.3) st.battery = Math.max(0, st.battery - (settings.eco ? 0.0016 : 0.0027) * st.v * dt * (1 + Math.max(0, st.v - 7) / 3));
+  if (st.assisting && st.v > 0.3) st.battery = Math.max(0, st.battery - (settings.eco ? 0.0016 : 0.0027) * st.v * dt * Math.min(6, 1 + Math.max(0, st.v - 7) / 3));
   st.odo += st.v * dt;
   if (settings.lamp) st.lampHours = Math.max(0, st.lampHours - (dt / 3600) * (settings.lamp === 2 ? 4 : 1));
 
   // direction (plus on va vite, plus le virage est large)
   const sIn = (left ? 1 : 0) - (right ? 1 : 0);
   st.steer += (sIn - st.steer) * Math.min(1, dt * (sIn ? 3.5 : 6));
-  const R = 2.8 + st.v * st.v * 0.11;
+  const R = 2.8 + Math.min(st.v, 14) ** 2 * 0.11 + Math.max(0, st.v - 14) * 0.9;
   const yaw = st.v > 0.05 ? (st.steer * st.v) / R : 0;
   st.heading += yaw * dt;
   st.lean += (clamp(Math.atan((st.v * yaw) / 9.81), -0.6, 0.6) - st.lean) * Math.min(1, dt * 5);
@@ -435,11 +456,12 @@ function placeCamera(dt) {
     const side = Math.sin(st.lean) * 1.3;
     camera.position.set(st.x - fx * 0.25 + lx * side, st.y + 1.42 * Math.cos(st.lean) + shake, st.z - fz * 0.25 + lz * side);
     camera.rotation.set(-0.13 + shake, h + Math.PI, st.lean * 0.55);
-    camera.fov = 70 + Math.min(st.v * 1.1, 16);
+    camera.fov = 70 + Math.min(st.v * 1.1, 16) + Math.min(14, Math.max(0, st.v - 14) * 0.35);
     camPos.copy(camera.position);
   } else {
+    const far = Math.min(1, st.v / 30);
     const want = settings.cam === 1
-      ? new THREE.Vector3(st.x - fx * 4.6, st.y + 2.1, st.z - fz * 4.6)
+      ? new THREE.Vector3(st.x - fx * (4.6 + far * 3), st.y + 2.1 + far, st.z - fz * (4.6 + far * 3))
       : new THREE.Vector3(st.x + lx * 7.5 - fx * 1.5, st.y + 2.2, st.z + lz * 7.5 - fz * 1.5);
     const first = camPos.lengthSq() === 0 || camPos.distanceTo(want) > 40;
     camPos.lerp(want, first ? 1 : 1 - Math.exp(-dt * 6));
@@ -466,7 +488,7 @@ function hud() {
   const kmh = st.v * 3.6;
   $("kmh").innerHTML = `${Math.round(kmh)}<small>km/h</small>`;
   const bar = $("bar").firstElementChild;
-  bar.style.width = `${Math.min(100, (kmh / 50) * 100)}%`;
+  bar.style.width = `${Math.min(100, (kmh / Math.max(50, settings.max)) * 100)}%`;
   bar.style.background = kmh > 25.5 ? "var(--bad)" : "var(--acc)";
   const lampTxt = settings.lamp ? ` · 💡 ${settings.lamp === 2 ? "boost" : "éco"} ${fmtH(st.lampHours / (settings.lamp === 2 ? 4 : 1))}` : "";
   $("sub").textContent = `${settings.eco ? "ÉCO" : "SPORT"} · max ${settings.max} km/h${st.throttle ? " · accélérateur 6 km/h" : ""}${lampTxt}`;
@@ -480,7 +502,7 @@ function hud() {
   const w = $("warn");
   if (settings.max > 25) {
     w.hidden = false; w.classList.toggle("ok", !world.public);
-    w.textContent = world.public
+    w.textContent = settings.max >= 100 ? `🚀 Mode fusée ${settings.max} km/h : aucun vélo ne fait ça en vrai, c'est pour le fun.` : world.public
       ? `⚠️ ${settings.max} km/h = débridé : interdit sur la voie publique. Ici, c'est un jeu.`
       : `🏁 Circuit fermé : tu peux tester le mode ${settings.max} km/h.`;
   } else if (st.battery <= 0) { w.hidden = false; w.classList.remove("ok"); w.textContent = "🪫 Batterie vide : plus d'assistance, il faut pédaler à la force des jambes."; }
